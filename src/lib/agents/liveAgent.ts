@@ -22,14 +22,11 @@ interface NonStreamingResponse {
 
 function buildBody(req: AgentReplyRequest) {
   return {
-    nodeId: req.nodeId,
+    // The server picks persona, name and voice from `role`; it rejects longer histories.
     role: req.role,
-    agentName: req.agentName,
-    persona: req.persona,
     specialization: req.specialization,
-    history: req.history,
+    history: req.history.slice(-20),
     userText: req.userText,
-    voiceSamples: req.cannedResponses.slice(0, 4),
     business: req.business
       ? {
           name: req.business.name,

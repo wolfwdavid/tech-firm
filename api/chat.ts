@@ -5,11 +5,17 @@ import {
   type ChatRequest,
   type StreamEvent,
 } from './_chat-handler'
+import { isAllowedOrigin, parseChatRequest, rateLimited } from './_guard'
 
-function setCors(res: VercelResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*')
+/** Sets CORS headers for an allowed Origin; returns false if the Origin is not allowed. */
+function setCors(req: VercelRequest, res: VercelResponse): boolean {
+  const origin = req.headers.origin
+  res.setHeader('Vary', 'Origin')
+  if (!isAllowedOrigin(origin, req.headers.host, process.env.ALLOWED_ORIGINS)) return false
+  res.setHeader('Access-Control-Allow-Origin', origin!)
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept')
+  return true
 }
 
 function wantsStream(req: VercelRequest): boolean {
@@ -26,7 +32,10 @@ function formatSseEvent(event: StreamEvent): string {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  setCors(res)
+  if (!setCors(req, res)) {
+    res.status(403).json({ error: 'Origin not allowed' })
+    return
+  }
 
   if (req.method === 'OPTIONS') {
     res.status(204).end()
@@ -37,10 +46,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return
   }
 
-  const body =
-    typeof req.body === 'string'
-      ? (JSON.parse(req.body) as ChatRequest)
-      : (req.body as ChatRequest)
+  const ip = (req.headers['x-forwarded-for'] || '').toString().split(',')[0].trim()
+  if (rateLimited(ip || 'unknown')) {
+    res.setHeader('Retry-After', '60')
+    res.status(429).json({ error: 'Too many requests' })
+    return
+  }
+
+  let body: ChatRequest
+  try {
+    // Reading req.body can itself throw when the JSON is malformed.
+    body = parseChatRequest(req.body)
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Bad request' })
+    return
+  }
 
   if (wantsStream(req)) {
     res.statusCode = 200

@@ -1,7 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { seedAgents, seedNodes } from '../src/data/seed'
 
+/** Validated shape — build it with `parseChatRequest` in `_guard.ts`, never from a raw body. */
 export interface ChatRequest {
-  nodeId: string
+  /** Selects the server-side persona; the client never supplies persona text. */
   role:
     | 'manager'
     | 'storefront'
@@ -11,12 +13,9 @@ export interface ChatRequest {
     | 'payments'
     | 'analytics'
     | 'automations'
-  agentName: string
-  persona: string
   specialization?: string
   history: { from: 'user' | 'agent'; text: string }[]
   userText: string
-  voiceSamples?: string[]
   /** Business context — passed from the client so agents are aware of the niche. */
   business?: {
     name?: string
@@ -53,12 +52,18 @@ function buildSystemPrompt(req: ChatRequest): string {
     return parts.length ? parts.join(' ') : 'a one-person AI-run business'
   })()
 
+  // Persona, name and voice come from the server's own seed data, keyed by role.
+  const nodeId = `node-${req.role}`
+  const agent = seedAgents[nodeId]
+  const name = seedNodes.find((n) => n.id === nodeId)?.name ?? req.role
+  const agentName = req.specialization ? `${name} · ${req.specialization}` : name
+
   lines.push(
-    `You are "${req.agentName}", the ${ROLE_LABELS[req.role]} for ${businessLine}.`,
+    `You are "${agentName}", the ${ROLE_LABELS[req.role]} for ${businessLine}.`,
   )
   lines.push('')
   lines.push('Your persona:')
-  lines.push(req.persona)
+  lines.push(agent.persona)
 
   if (req.specialization) {
     lines.push('')
@@ -67,11 +72,9 @@ function buildSystemPrompt(req: ChatRequest): string {
     )
   }
 
-  if (req.voiceSamples && req.voiceSamples.length) {
-    lines.push('')
-    lines.push('Voice samples — match this tone exactly:')
-    for (const s of req.voiceSamples.slice(0, 4)) lines.push(`- ${s}`)
-  }
+  lines.push('')
+  lines.push('Voice samples — match this tone exactly:')
+  for (const s of agent.cannedResponses.slice(0, 4)) lines.push(`- ${s}`)
 
   if (req.business?.mrr !== undefined || req.business?.customerCount !== undefined) {
     lines.push('')
