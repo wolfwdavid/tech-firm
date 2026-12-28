@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test api/_guard.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.98.0",

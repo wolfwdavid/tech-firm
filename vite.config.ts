@@ -6,6 +6,7 @@ import {
   type ChatRequest,
   type StreamEvent,
 } from './api/_chat-handler'
+import { isAllowedOrigin, parseChatRequest } from './api/_guard'
 
 /**
  * Local /api/chat middleware — shares the same handler the Vercel function uses,
@@ -22,7 +23,13 @@ function devChatApi(): PluginOption {
     configureServer(server) {
       server.middlewares.use('/api/chat', async (req, res) => {
         // CORS / preflight
-        res.setHeader('Access-Control-Allow-Origin', '*')
+        const origin = req.headers.origin
+        if (!isAllowedOrigin(origin, req.headers.host, process.env.ALLOWED_ORIGINS)) {
+          res.statusCode = 403
+          res.end(JSON.stringify({ error: 'Origin not allowed' }))
+          return
+        }
+        res.setHeader('Access-Control-Allow-Origin', origin!)
         res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
         res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept')
         if (req.method === 'OPTIONS') {
@@ -41,7 +48,7 @@ function devChatApi(): PluginOption {
         try {
           let raw = ''
           for await (const chunk of req) raw += chunk
-          body = JSON.parse(raw) as ChatRequest
+          body = parseChatRequest(raw)
         } catch (err) {
           res.statusCode = 400
           res.setHeader('content-type', 'application/json')
