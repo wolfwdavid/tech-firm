@@ -10,3 +10,11 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# local planning notes
+.planning/
+CLAUDE.md
+.claude/
+tasks/*.md
+TRANSCRIPT.md
+COORDINATION.md
